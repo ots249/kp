@@ -62,6 +62,16 @@ module.exports = async function handler(req, res) {
           if (!classDataBlob || classDataBlob.statusCode !== 200) continue;
           const item = await new Response(classDataBlob.stream).json();
           if (!item.key || !item.row || saved.acknowledgedClassKeys.includes(item.key)) continue;
+
+          // Reminders expire 24 hours after this class was first detected.
+          const classCreatedAt = Date.parse(item.createdAt || '');
+          if (!Number.isFinite(classCreatedAt) || now - classCreatedAt >= 24 * 60 * 60 * 1000) {
+            try { await del(classBlob.url); } catch (cleanupError) {
+              console.warn('Expired class reminder cleanup failed:', cleanupError.message);
+            }
+            continue;
+          }
+
           const lastSent = Number(saved.lastReminderAt[item.key] || 0);
           if (lastSent && now - lastSent < 60 * 60 * 1000) continue;
 
